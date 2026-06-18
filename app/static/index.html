@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Local OCR &amp; Dynamic RAG</title>
+<style>
+  :root { --bg:#0f1419; --card:#1a2330; --acc:#4aa3ff; --txt:#e6edf3; --mut:#8b98a5; }
+  * { box-sizing:border-box; font-family:system-ui,Segoe UI,"Noto Sans Bengali",sans-serif; }
+  body { margin:0; background:var(--bg); color:var(--txt); }
+  header { padding:18px 24px; background:#0b0f14; border-bottom:1px solid #222d3a; }
+  header h1 { margin:0; font-size:18px; } header span { color:var(--mut); font-size:13px; }
+  main { display:grid; grid-template-columns:1fr 1fr; gap:18px; padding:24px; max-width:1200px; margin:auto; }
+  .card { background:var(--card); border:1px solid #222d3a; border-radius:10px; padding:18px; }
+  h2 { margin:0 0 12px; font-size:15px; color:var(--acc); }
+  label { display:block; font-size:12px; color:var(--mut); margin:8px 0 4px; }
+  input,select,textarea,button { width:100%; padding:9px; border-radius:7px; border:1px solid #2c3a4a;
+    background:#0e1620; color:var(--txt); font-size:14px; }
+  textarea { min-height:72px; resize:vertical; }
+  button { background:var(--acc); color:#03101f; font-weight:600; border:0; cursor:pointer; margin-top:12px; }
+  button:hover { filter:brightness(1.1); }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  pre { white-space:pre-wrap; background:#0b121a; padding:12px; border-radius:7px; font-size:12px;
+    color:#9fe6a0; max-height:260px; overflow:auto; }
+  .answer { background:#0b121a; padding:14px; border-radius:8px; border-left:3px solid var(--acc);
+    white-space:pre-wrap; line-height:1.55; }
+  .src { border-top:1px solid #222d3a; padding:8px 0; font-size:13px; }
+  .src b { color:var(--acc); } .meta { color:var(--mut); font-size:11px; }
+  .full { grid-column:1/3; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Local OCR &amp; Dynamic RAG <span>— Bangla/English · fully offline</span></h1>
+</header>
+<main>
+  <section class="card">
+    <h2>1 · Upload &amp; OCR (local)</h2>
+    <input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff"/>
+    <div class="row">
+      <div><label>Document type</label><input id="utype" placeholder="invoice, letter…"/></div>
+      <div><label>Document date</label><input id="udate" type="date"/></div>
+    </div>
+    <button onclick="upload()">Process locally</button>
+    <div id="ulog"></div>
+  </section>
+
+  <section class="card">
+    <h2>2 · Hybrid search (filters + semantic)</h2>
+    <label>Natural-language query (Bangla or English)</label>
+    <textarea id="q" placeholder="e.g. চালানের মোট পরিমাণ কত? / What is the invoice total?"></textarea>
+    <div class="row">
+      <div><label>Type filter</label><input id="ftype" placeholder="any"/></div>
+      <div><label>Language</label>
+        <select id="flang"><option value="">any</option><option>bn</option><option>en</option><option>mixed</option></select>
+      </div>
+    </div>
+    <div class="row">
+      <div><label>Date from</label><input id="ffrom" type="date"/></div>
+      <div><label>Date to</label><input id="fto" type="date"/></div>
+    </div>
+    <button onclick="search()">Search</button>
+  </section>
+
+  <section class="card full">
+    <h2>Answer</h2>
+    <div id="answer" class="answer">Run a search to see a grounded answer.</div>
+    <div id="sources"></div>
+  </section>
+
+  <section class="card full">
+    <h2>Ingested documents</h2>
+    <button onclick="loadDocs()" style="width:auto;padding:6px 14px">Refresh</button>
+    <div id="docs"></div>
+  </section>
+</main>
+
+<script>
+async function upload(){
+  const f=document.getElementById('file').files[0];
+  if(!f){alert('pick a file');return;}
+  const fd=new FormData(); fd.append('file',f);
+  const t=document.getElementById('utype').value; if(t) fd.append('doc_type',t);
+  const d=document.getElementById('udate').value; if(d) fd.append('doc_date',d);
+  document.getElementById('ulog').innerHTML='<pre>processing locally…</pre>';
+  const r=await fetch('/upload',{method:'POST',body:fd});
+  const j=await r.json();
+  if(!r.ok){document.getElementById('ulog').innerHTML='<pre>'+(j.detail||'error')+'</pre>';return;}
+  document.getElementById('ulog').innerHTML=
+    '<pre>'+j.logs.join('\n')+'\n\n--- preview ---\n'+j.text_preview+'</pre>';
+  loadDocs();
+}
+async function search(){
+  const body={query:document.getElementById('q').value,
+    filters:{doc_type:val('ftype'),language:val('flang'),
+      date_from:val('ffrom'),date_to:val('fto')}};
+  document.getElementById('answer').textContent='thinking…';
+  document.getElementById('sources').innerHTML='';
+  const r=await fetch('/search',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body)});
+  const j=await r.json();
+  document.getElementById('answer').textContent=j.answer||j.detail||'no answer';
+  document.getElementById('sources').innerHTML=(j.sources||[]).map(s=>
+    `<div class="src"><b>${s.filename}</b> p.${s.page} · score ${s.score.toFixed(3)}
+     <span class="meta">[${s.language}${s.doc_type?' · '+s.doc_type:''}${s.doc_date?' · '+s.doc_date:''}]</span>
+     <div>${esc(s.text).slice(0,400)}…</div></div>`).join('');
+}
+function val(id){const v=document.getElementById(id).value;return v?v:null;}
+function esc(s){return (s||'').replace(/</g,'&lt;');}
+async function loadDocs(){
+  const r=await fetch('/documents'); const j=await r.json();
+  document.getElementById('docs').innerHTML=j.length? j.map(d=>
+    `<div class="src"><b>${d.filename}</b> <span class="meta">${d.language} · ${d.doc_type||'—'} · ${d.doc_date||'—'} · ${d.chunks} chunks · ${d.pages} pages</span></div>`
+  ).join('') : '<div class="meta">none yet</div>';
+}
+loadDocs();
+</script>
+</body>
+</html>

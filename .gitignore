@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+venv/
+qdrant_storage/
+uploads/
+*.log
+.DS_Store
+models_cache/
+samples/*.pdf
+samples/*.png
+!samples/.gitkeep

@@ -1,0 +1,28 @@
+# --- Web backend ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+pydantic==2.10.4
+pydantic-settings==2.7.1
+
+# --- OCR ---
+pytesseract==0.3.13
+pdf2image==1.17.0
+Pillow==11.1.0
+opencv-python-headless==4.11.0.86
+numpy==2.2.1
+
+# --- Language detection ---
+langdetect==1.0.9
+
+# --- Embeddings (local, CPU) ---
+sentence-transformers==3.3.1
+
+# --- Vector store ---
+qdrant-client==1.12.2
+
+# --- Local LLM client (Ollama HTTP) ---
+httpx==0.28.1
+
+# --- Sample generation (optional, dev) ---
+reportlab==4.2.5
